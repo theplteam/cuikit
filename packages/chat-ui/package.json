@@ -1,6 +1,6 @@
 {
   "name": "@plteam/chat-ui",
-  "version": "4.1.4",
+  "version": "4.1.5",
   "main": "./dist/index.js",
   "scripts": {
     "test": "echo \"Error: no test specified\" && exit 1",

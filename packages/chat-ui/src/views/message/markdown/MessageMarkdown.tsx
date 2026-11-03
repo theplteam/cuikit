@@ -1,9 +1,9 @@
 import * as React from 'react';
 import MarkdownToJsx from 'markdown-to-jsx';
 import { useChatSlots } from '../../core/ChatSlotsContext';
-import MarkdownParagraphParser from './MessageMarkdownParagraphParser';
+import MarkdownParagraphParser, { MessageMarkdownSpanParser } from './MessageMarkdownParagraphParser';
 import { useSmoothManager } from './smooth/useSmoothManager';
-import MarkdownComponentSmoother from './smooth/MarkdownComponentSmoother';
+import MessageMarkdownLi from './MessageMarkdownLi';
 import { AccentComponent, BoldComponent, ItalicComponent, LiComponent, StrongComponent } from './SimpleMarkdownComponents';
 import MarkdownLazyComponentSmoother from './smooth/MarkdownLazyComponentSmoother';
 import { SlotPropsType } from '../../core/SlotPropsType';
@@ -70,13 +70,29 @@ const MessageMarkdown: React.FC<Props> = ({ text, inProgress: inProgressProp, pr
   }), [inProgress, slots, slotProps]);
 
   const spanSettings = React.useMemo(() => ({
-    component: MarkdownParagraphParser,
+    component: MessageMarkdownSpanParser,
     props: {
       pSlot: slots.markdownSpan,
       pSlotProps: slotProps.markdownSpan,
       inProgress: inProgress,
     }
   }), [inProgress, slots, slotProps]);
+
+  const listItemBlockComponents = React.useMemo(() => [
+    MarkdownParagraphParser,
+    slots.markdownUl,
+    slots.markdownOl,
+    slots.markdownTable,
+    slots.markdownCodeWrapper,
+    slots.markdownBlockquote,
+    slots.markdownHr,
+    slots.markdownH1,
+    slots.markdownH2,
+    slots.markdownH3,
+    slots.markdownH4,
+    slots.markdownH5,
+    slots.markdownH6,
+  ], [slots]);
 
   const markdownText = React.useMemo(() => {
     // Only while chunks keep arriving: once the stream ends the text is final, and a
@@ -170,8 +186,13 @@ const MessageMarkdown: React.FC<Props> = ({ text, inProgress: inProgressProp, pr
           },
           li: {
             // Looks like this is also needed in slots
-            component: MarkdownComponentSmoother,
-            props: { inProgress, component: LiComponent },
+            component: MessageMarkdownLi,
+            props: {
+              inProgress,
+              component: LiComponent,
+              paragraph: paragraphSettings,
+              blockComponents: listItemBlockComponents,
+            },
           },
           b: {
             component: MarkdownLazyComponentSmoother,
