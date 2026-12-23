@@ -1,12 +1,28 @@
 import * as React from 'react';
+import type { Theme } from '@mui/material/styles';
 import { Thread, ThreadModel } from '../../models';
 import { useObserverValue } from '../hooks/useObserverValue';
 import { ThreadListCache } from '../../models/ThreadListCache';
 import { MoreVertIcon } from '../../icons';
 import { historyClassNames } from '../core/history/historyClassNames';
 import { HistorySlotType } from '../core/history/HistoryType';
-import { useHistoryContext } from '../core/history/HistoryContext';
 import { Threads } from '../../models/Threads';
+import ThreadTypeIcon from './ThreadTypeIcon';
+
+// Passed as `sx` rather than hoisted into the `threadsList` styles: consumers
+// may replace that slot, or these two, and rely on the styles arriving as props.
+const TEXT_SX = {
+  textOverflow: 'ellipsis',
+  whiteSpace: 'nowrap',
+  overflow: 'hidden',
+};
+
+const MENU_BUTTON_SX = {
+  position: 'absolute',
+  right: (theme: Theme) => theme.spacing(1.5),
+  top: '50%',
+  transform: 'translateY(-50%)',
+};
 
 type Props = {
   model: Threads<any, any>;
@@ -27,13 +43,7 @@ const ThreadListItem: React.FC<Props> = ({ model, thread, selected, setThread, l
     event.stopPropagation();
   }, [listModel]);
 
-  const isEmpty = useObserverValue(thread.isEmpty);
   const title = useObserverValue(thread.observableTitle);
-  const { threadTypeIcons } = useHistoryContext();
-  const threadType = thread.data.type;
-  const icon = threadType && threadTypeIcons ? threadTypeIcons[threadType] : undefined;
-
-  if (isEmpty) return null;
 
   const handleClickListItem = () => {
     model.menuDrawerOpen.value = false;
@@ -51,23 +61,16 @@ const ThreadListItem: React.FC<Props> = ({ model, thread, selected, setThread, l
       className={classes.join(' ')}
       onClick={handleClickListItem}
     >
-      {icon}
+      <ThreadTypeIcon type={thread.data.type} />
       <slots.baseListItemText
+        className={historyClassNames.listItemText}
         primary={title ?? 'TITLE'}
-        sx={{
-          textOverflow: 'ellipsis',
-          whiteSpace: 'nowrap',
-          overflow: 'hidden',
-        }}
+        sx={TEXT_SX}
       />
       <slots.threadListItemMenuButton
+        className={historyClassNames.listItemMenuButton}
         size="small"
-        sx={{
-          position: 'absolute',
-          right: (theme) => theme.spacing(1.5),
-          top: '50%',
-          transform: 'translateY(-50%)',
-        }}
+        sx={MENU_BUTTON_SX}
         threadId={thread.id}
         onClick={handleClick}
       >
