@@ -1,6 +1,7 @@
 import * as React from 'react';
 import { TypographyProps } from '@mui/material/Typography';
 import MarkdownTexts from './MessageMarkdownTexts';
+import MarkdownLazyComponentSmoother from './smooth/MarkdownLazyComponentSmoother';
 
 type Props = {
   pSlot: React.JSXElementConstructor<TypographyProps>;
@@ -8,8 +9,14 @@ type Props = {
   inProgress: boolean;
 } & React.JSX.IntrinsicElements['p'];
 
+// Text, or inline formatting around it. A paragraph that so far holds only `**Label:**` must
+// already render through `MarkdownTexts`: switching from the fragment to it once the first
+// plain word arrives would remount the `<strong>` that has already faded in.
+const isTextual = (child: React.ReactNode) => (typeof child === "string" && child !== "\n")
+  || (React.isValidElement(child) && child.type === MarkdownLazyComponentSmoother);
+
 const MessageMarkdownParagraphParser: React.FC<Props> = ({ pSlot, pSlotProps, children, inProgress: inProgress, ...props }) => {
-  return React.Children.toArray(children).some(child => typeof child === "string" && child !== "\n") ? (
+  return React.Children.toArray(children).some(isTextual) ? (
     <MarkdownTexts
       inProgress={inProgress}
       component={pSlot}
@@ -31,3 +38,9 @@ const MessageMarkdownParagraphParser: React.FC<Props> = ({ pSlot, pSlotProps, ch
 }
 
 export default React.memo(MessageMarkdownParagraphParser);
+
+// Same rendering under a separate type, so a `<span>` can be told apart from a `<p>` by
+// `element.type` (see `MessageMarkdownLi`) — both default to the same Typography slot.
+const MessageMarkdownSpanParserComponent: React.FC<Props> = (props) => <MessageMarkdownParagraphParser {...props} />;
+
+export const MessageMarkdownSpanParser = React.memo(MessageMarkdownSpanParserComponent);

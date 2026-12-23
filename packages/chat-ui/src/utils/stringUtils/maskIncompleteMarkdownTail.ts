@@ -111,6 +111,28 @@ const findIncompleteConstruct = (line: string): number => {
 };
 
 /**
+ * Length of a half-typed strong closer at the end of the line, or 0. `**Label:*` is a chunk
+ * boundary splitting the closing `**`, but markdown-to-jsx reads it as `*` + `*Label:*`, so
+ * the label flashes in italics for one chunk before it turns bold. The stray `*` is dropped
+ * only when a `**` on the line is actually left open — a plain `*emphasis*` ending is kept.
+ */
+const findTornStrongCloser = (line: string): number => {
+  // A single marker right after a word: `\*` is literal and `**` is a whole closer.
+  const match = /[^\s*_\\]([*_])$/.exec(line);
+
+  if (!match) return 0;
+
+  const marker = match[1];
+  const opener = marker + marker;
+  const head = line.slice(0, -1);
+  let count = 0;
+
+  for (let i = head.indexOf(opener); i !== -1; i = head.indexOf(opener, i + 2)) count += 1;
+
+  return count % 2 === 1 ? 1 : 0;
+};
+
+/**
  * Hides a markdown link or image that a chunk boundary caught half-written.
  *
  * While a message streams, a chunk can end in the middle of a link, leaving the text as
@@ -137,5 +159,7 @@ export const maskIncompleteMarkdownTail = (text: string): string => {
 
   const cut = findIncompleteConstruct(lastLine);
 
-  return cut === -1 ? text : text.slice(0, text.length - lastLine.length + cut);
+  if (cut !== -1) return text.slice(0, text.length - lastLine.length + cut);
+
+  return text.slice(0, text.length - findTornStrongCloser(lastLine));
 };
