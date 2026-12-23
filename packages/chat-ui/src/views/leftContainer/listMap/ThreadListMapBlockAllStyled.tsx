@@ -32,21 +32,6 @@ const ThreadListMapBlockAllStyled = styled(Stack)(({ theme }) => ({
       backgroundColor: theme.palette.action.selected,
     },
   },
-  // Hoisted out of two inline `sx` props on every row: at a thousand rows those
-  // were ~2000 emotion serializations per render. They live here rather than on
-  // the virtualization wrapper because the non-virtual branch has no wrapper,
-  // and that is the branch every existing consumer gets.
-  [`& .${historyClassNames.listItemText}`]: {
-    textOverflow: 'ellipsis',
-    whiteSpace: 'nowrap',
-    overflow: 'hidden',
-  },
-  [`& .${historyClassNames.listItemMenuButton}`]: {
-    position: 'absolute',
-    right: theme.spacing(1.5),
-    top: '50%',
-    transform: 'translateY(-50%)',
-  },
 }));
 
 export default ThreadListMapBlockAllStyled;

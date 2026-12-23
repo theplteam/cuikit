@@ -5,6 +5,7 @@ import { ThreadListProjection } from '../../../models/ThreadListGroupItem';
 export type VirtualRow = {
   index: number;
   key: string | number | bigint;
+  /** Offset from the top of the sizer element. */
   start: number;
   size: number;
 };
@@ -90,10 +91,11 @@ export const useHistoryVirtualizer = ({
 
   // Must be memoized: virtual-core keys its measurement memo on `getItemKey`
   // identity, so an inline arrow rebuilds the whole measurements array on every
-  // render, including scroll-driven ones.
+  // render, including scroll-driven ones. For the same reason the heights are
+  // listed as dependencies: a new identity is what makes it re-read them.
   const getItemKey = React.useCallback(
     (index: number) => items[index]?.key ?? index,
-    [items],
+    [items, groupHeaderHeight, itemHeight],
   );
 
   const estimateSize = React.useCallback(
@@ -155,6 +157,9 @@ export const useHistoryVirtualizer = ({
   }, [enabled, scrollElement, updateStickyOffset]);
 
   const stickyRef = React.useCallback((element: HTMLElement | null) => {
+    // React renders `top: 0` for pinned and unpinned headers alike, so it never
+    // clears the offset written above. Reset it when the header is released.
+    if (!element && stickyElementRef.current) stickyElementRef.current.style.top = '0px';
     stickyElementRef.current = element;
     if (element) updateStickyOffset();
   }, [updateStickyOffset]);
@@ -165,10 +170,11 @@ export const useHistoryVirtualizer = ({
     () => virtualItems.map(item => ({
       index: item.index,
       key: item.key,
-      start: item.start,
+      // Rows are placed inside the sizer, which already sits below the margin.
+      start: item.start - scrollMargin,
       size: item.size,
     })),
-    [virtualItems],
+    [virtualItems, scrollMargin],
   );
 
   return {

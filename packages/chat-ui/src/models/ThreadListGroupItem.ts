@@ -38,8 +38,13 @@ export const headerKey = (groupId: string) => `h:${groupId}`;
  * Rows are keyed by `viewerUniqueKey`, not by `id`: `MessageSender.updateThreadId`
  * swaps a thread's id in place when the server assigns a real one, and that
  * mutation notifies nobody.
+ *
+ * The group is part of the key so that a row which changes group (pin, unpin)
+ * is remounted instead of moved. A moved node drags the scroll position along,
+ * through both browser scroll anchoring and MUI restoring focus to its menu
+ * button.
  */
-export const rowKey = (thread: ThreadModel) => `t:${thread.viewerUniqueKey}`;
+export const rowKey = (groupId: string, thread: ThreadModel) => `t:${groupId}:${thread.viewerUniqueKey}`;
 
 export class ThreadListGroupItem {
   threads = new ObservableReactValue<ThreadModel[]>([]);

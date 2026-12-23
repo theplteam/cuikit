@@ -1,12 +1,14 @@
 import * as React from 'react';
 import type SimpleBarCore from 'simplebar-core';
 import { Thread } from '../../../models';
+import { IdType } from '../../../types';
 import { Threads } from '../../../models/Threads';
 import { ThreadListFlatItem, ThreadListProjection } from '../../../models/ThreadListGroupItem';
 import { HistorySlotPropsType, HistorySlotType } from '../../core/history/HistoryType';
 import { historyClassNames } from '../../core/history/historyClassNames';
 import { useHistoryContext } from '../../core/history/HistoryContext';
 import { useElementSize } from '../../hooks/useElementSize';
+import DelayRenderer from '../../../ui/DelayRenderer';
 import TimeGroupItem from '../TimeGroupItem';
 import ThreadListItem from '../ThreadListItem';
 import ThreadListRowRoot from './ThreadListRowRoot';
@@ -19,7 +21,7 @@ type Props = {
   scrollbar: SimpleBarCore | null;
   /** The flex box that owns the list viewport; the only height we control. */
   viewportElement: HTMLElement | null;
-  currentThreadKey?: string;
+  currentThreadId?: IdType;
   model: Threads<any, any>;
   setThread: (thread: Thread) => void;
   slots: HistorySlotType;
@@ -28,17 +30,17 @@ type Props = {
 
 type RenderMode = 'flow' | 'virtual' | 'idle';
 
+/** Whether the scroll node is bounded by the viewport or grows with its content. */
+type HeightChain = 'unknown' | 'bounded' | 'broken';
+
 const useDevHeightCheck = (
-  containerRef: React.RefObject<HTMLDivElement | null>,
+  container: HTMLElement | null,
   enabled: boolean,
   itemHeight: number,
   groupHeaderHeight: number,
 ) => {
   React.useEffect(() => {
-    if (process.env.NODE_ENV !== 'development' || !enabled) return;
-
-    const container = containerRef.current;
-    if (!container) return;
+    if (process.env.NODE_ENV !== 'development' || !enabled || !container) return;
 
     const check = (selector: string, expected: number, propName: string) => {
       const element = container.querySelector<HTMLElement>(`.${selector}`);
@@ -54,7 +56,7 @@ const useDevHeightCheck = (
 
     check(historyClassNames.listItem, itemHeight, 'itemHeight');
     check(historyClassNames.listTimeTextWrapper, groupHeaderHeight, 'groupHeaderHeight');
-  }, [containerRef, enabled, itemHeight, groupHeaderHeight]);
+  }, [container, enabled, itemHeight, groupHeaderHeight]);
 };
 
 const ThreadListBody: React.FC<Props> = ({
@@ -62,39 +64,37 @@ const ThreadListBody: React.FC<Props> = ({
   scrollElement,
   scrollbar,
   viewportElement,
-  currentThreadKey,
+  currentThreadId,
   model,
   setThread,
   slots,
   slotProps,
 }) => {
-  const { threadTypeIcons, enableVirtualization, itemHeight, groupHeaderHeight } = useHistoryContext();
+  const { enableVirtualization, itemHeight, groupHeaderHeight } = useHistoryContext();
   const { items } = projection;
 
-  const sizerRef = React.useRef<HTMLDivElement | null>(null);
   const [sizerElement, setSizerElement] = React.useState<HTMLDivElement | null>(null);
 
-  const { width: viewportWidth, height: viewportHeight } = useElementSize(
-    viewportElement,
-    enableVirtualization,
-  );
+  const { height: viewportHeight } = useElementSize(viewportElement, enableVirtualization);
 
-  // A zero viewport is not the only way the height chain fails, and not even the
-  // common one. When the chain is broken simplebar writes `height: auto` on the
-  // scroll node, which then grows to the full content height — so a naive "is it
-  // zero" test would cheerfully virtualize against a 56000px viewport and render
-  // every row. Read the inline style simplebar sets; it costs no layout.
-  const scrollIsAuto = !!scrollElement && scrollElement.style.height === 'auto';
+  // A zero viewport is not the only way the height chain fails. When the chain is
+  // broken simplebar writes `height: auto` on the scroll node, which then grows
+  // to the full content height, so virtualizing against it would render every row.
+  // A list mounted hidden also reads `auto` until simplebar measures it again, so
+  // recalculate before reading. Once bounded, the list stays virtual.
+  const [heightChain, setHeightChain] = React.useState<HeightChain>('unknown');
 
-  const measured = viewportHeight > 0 && !scrollIsAuto;
+  React.useLayoutEffect(() => {
+    if (!enableVirtualization || !scrollbar || !scrollElement) return;
+    if (viewportHeight <= 0 || heightChain === 'bounded') return;
 
-  const everMeasured = React.useRef(false);
-  if (measured) everMeasured.current = true;
+    scrollbar.recalculate();
+    setHeightChain(scrollElement.style.height === 'auto' ? 'broken' : 'bounded');
+  }, [enableVirtualization, scrollbar, scrollElement, viewportHeight, heightChain]);
 
   let mode: RenderMode = 'flow';
-  if (enableVirtualization) {
-    if (measured || everMeasured.current) mode = 'virtual';
-    else if (viewportWidth <= 0) mode = 'idle';
+  if (enableVirtualization && heightChain !== 'broken') {
+    mode = heightChain === 'unknown' && viewportHeight <= 0 ? 'idle' : 'virtual';
   }
 
   React.useEffect(() => {
@@ -107,7 +107,7 @@ const ThreadListBody: React.FC<Props> = ({
     );
   }, [enableVirtualization, mode, scrollElement]);
 
-  useDevHeightCheck(sizerRef, enableVirtualization && mode === 'virtual', itemHeight, groupHeaderHeight);
+  useDevHeightCheck(sizerElement, enableVirtualization && mode === 'virtual', itemHeight, groupHeaderHeight);
 
   // SimpleBar watches its content subtree for childList mutations and calls
   // `recalculate()` — a forced synchronous layout — from a rAF afterwards. That
@@ -147,14 +147,11 @@ const ThreadListBody: React.FC<Props> = ({
       );
     }
 
-    const threadType = item.thread.data.type;
-
     return (
       <ThreadListItem
-        icon={threadType && threadTypeIcons ? threadTypeIcons[threadType] : undefined}
         listModel={model.listGroups}
         model={model}
-        selected={item.key === currentThreadKey}
+        selected={item.thread.id === currentThreadId}
         setThread={setThread}
         slots={slots}
         thread={item.thread}
@@ -165,27 +162,30 @@ const ThreadListBody: React.FC<Props> = ({
   if (mode === 'idle') return null;
 
   if (mode === 'flow') {
-    // No wrapper elements: this branch must produce exactly the DOM previous
-    // releases produced, since it is what every consumer gets by default.
+    // No wrapper elements: this is what every consumer gets by default. Groups
+    // mount one after another so a long history does not block the first paint.
     return (
       <>
-        {items.map((item) => (
-          <React.Fragment key={item.key}>
-            {renderItem(item)}
-          </React.Fragment>
+        {projection.headerIndexes.map((start, groupIndex) => (
+          <DelayRenderer
+            key={items[start].groupId}
+            once
+            timeout={groupIndex * 50 + 20}
+          >
+            {items.slice(start, projection.headerIndexes[groupIndex + 1]).map((item) => (
+              <React.Fragment key={item.key}>
+                {renderItem(item)}
+              </React.Fragment>
+            ))}
+          </DelayRenderer>
         ))}
       </>
     );
   }
 
-  const setSizer = (element: HTMLDivElement | null) => {
-    sizerRef.current = element;
-    setSizerElement(element);
-  };
-
   return (
     <div
-      ref={setSizer}
+      ref={setSizerElement}
       style={{
         position: 'relative',
         width: '100%',

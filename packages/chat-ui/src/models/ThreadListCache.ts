@@ -191,7 +191,7 @@ export class ThreadListCache {
       for (const thread of threads) {
         items.push({
           kind: 'row',
-          key: rowKey(thread),
+          key: rowKey(group.data.id, thread),
           groupId: group.data.id,
           thread,
         });

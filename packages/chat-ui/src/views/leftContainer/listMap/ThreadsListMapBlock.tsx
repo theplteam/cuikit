@@ -1,7 +1,7 @@
 import * as React from 'react';
 import type SimpleBarCore from 'simplebar-core';
 import { Thread, ThreadModel } from '../../../models';
-import { EMPTY_PROJECTION, rowKey } from '../../../models/ThreadListGroupItem';
+import { EMPTY_PROJECTION } from '../../../models/ThreadListGroupItem';
 import HistorySkeleton from '../HistorySkeleton';
 import ThreadDeleteConfirm from '../ThreadDeleteConfirm';
 import ThreadRenameDialog from '../ThreadRenameDialog';
@@ -36,7 +36,6 @@ const ThreadsListMapBlock: React.FC<Props> = ({ scrollbar, scrollElement, viewpo
 
   // One subscription for the whole list instead of one per row.
   const currentThread = useObserverValue(model?.currentThread);
-  const currentThreadKey = currentThread ? rowKey(currentThread) : undefined;
 
   const setThread = React.useCallback((thread: Thread) => {
     if (model?.currentThread.value?.id !== thread.id) {
@@ -52,7 +51,7 @@ const ThreadsListMapBlock: React.FC<Props> = ({ scrollbar, scrollElement, viewpo
           <HistorySkeleton />
         ) : (
           <ThreadListBody
-            currentThreadKey={currentThreadKey}
+            currentThreadId={currentThread?.id}
             model={model}
             projection={projection}
             scrollbar={scrollbar}
